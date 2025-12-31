@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title> 공무인사기록시스템 </title>
+    <style>
+        :root { --blue: #004ea2; --bg: #f5f7fa; --border: #cbd5e0; }
+        body { font-family: 'Malgun Gothic', sans-serif; background: var(--bg); margin: 0; padding: 20px; display: flex; gap: 20px; }
+        
+        /* UI 레이아웃 */
+        .side-panel { width: 320px; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); height: 92vh; overflow-y: auto; }
+        .main-panel { flex: 1; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .member-card { padding: 12px; border-bottom: 1px solid #edf2f7; cursor: pointer; border-radius: 8px; margin-bottom: 5px; }
+        .member-card:hover { background: #ebf4ff; }
+        .active { background: var(--blue) !important; color: white; }
+        
+        .section-title { background: #edf2f7; padding: 10px 15px; font-weight: bold; border-left: 4px solid var(--blue); margin: 25px 0 15px 0; display: flex; justify-content: space-between; align-items: center; }
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; }
+        .input-group { display: flex; flex-direction: column; gap: 5px; }
+        label { font-size: 12px; font-weight: bold; color: #4a5568; }
+        input, select, textarea { padding: 8px; border: 1px solid var(--border); border-radius: 4px; }
+        
+        .list-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+        .list-table th, .list-table td { border: 1px solid #eee; padding: 8px; text-align: center; }
+        .btn-add { background: #48bb78; color: white; padding: 5px 10px; font-size: 11px; border: none; cursor: pointer; border-radius: 4px; }
+
+        /* 인쇄 전용 스타일 (행 높이 자동 조절) */
+        #print-area { display: none; }
+        @media print {
+            body { background: white; padding: 0; display: block; }
+            .side-panel, .main-panel { display: none; }
+            #print-area { display: block !important; width: 210mm; padding: 15mm; box-sizing: border-box; }
+            table { width: 100%; border-collapse: collapse; margin-bottom: 15px; table-layout: fixed; }
+            th, td { border: 0.5pt solid black; padding: 8px; font-size: 9.5pt; text-align: center; word-break: break-all; }
+            th { background: #f2f2f2; font-weight: normal; }
+            .left { text-align: left; vertical-align: top; padding-left: 10px; line-height: 1.6; }
+            .auto-height { height: auto !important; min-height: 40px; }
+            .photo-box { width: 35mm; height: 45mm; border: 0.5pt solid black; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
+            .photo-box img { width: 100%; height: 100%; object-fit: cover; }
+            .title { text-align: center; font-size: 20pt; font-weight: bold; text-decoration: underline; margin-bottom: 20px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="side-panel">
+    <h3 style="color:var(--blue);">공무인사기록시스템</h3>
+    <button class="btn-add" style="width:100%; padding:12px; font-size:14px;" onclick="resetForm()">+ 새 대원 등록</button>
+    <div id="memberList" style="margin-top:15px;"></div>
+</div>
+
+<div class="main-panel">
+    <div class="section-title">I. 인적사항 및 기본정보</div>
+    <div class="grid">
+        <div class="input-group"><label>성명</label><input type="text" id="i_name"></div>
+        <div class="input-group"><label>닉네임</label><input type="text" id="i_nick"></div>
+        <div class="input-group"><label>계급</label><input type="text" id="i_rank"></div>
+        <div class="input-group"><label>부서</label><input type="text" id="i_dept"></div>
+        <div class="input-group"><label>담당 교육관</label><input type="text" id="i_mgr"></div>
+        <div class="input-group" style="grid-column: span 2;"><label>증명사진</label><input type="file" onchange="loadImage(this)"></div>
+        <div class="input-group"><label>고유번호</label><input type="text" id="i_uid" readonly style="background:#eee"></div>
+    </div>
+
+    <div class="section-title">II. 인사사항 기록 <button class="btn-add" onclick="addHR()">+ 기록 추가</button></div>
+    <div class="grid">
+        <div class="input-group" style="grid-column: span 3;"><label>발령 및 이력내용</label><input type="text" id="i_hr_msg"></div>
+        <div class="input-group"><label>일자</label><input type="date" id="i_hr_date"></div>
+    </div>
+    <table class="list-table"><tbody id="hr_list_ui"></tbody></table>
+
+    <div class="section-title">III. 출결 상황</div>
+    <div class="grid">
+        <div class="input-group"><label>출근일수</label><input type="number" id="i_att_t"></div>
+        <div class="input-group"><label>결근</label><input type="number" id="i_att_a"></div>
+        <div class="input-group"><label>지각</label><input type="number" id="i_att_l"></div>
+        <div class="input-group"><label>조퇴</label><input type="number" id="i_att_e"></div>
+        <div class="input-group" style="grid-column: span 4;"><label>특기사항(사유)</label><input type="text" id="i_att_msg"></div>
+    </div>
+
+    <div class="section-title">VII. 인사평가 및 성취도 <button class="btn-add" onclick="addEval()">+ 평가 등록</button></div>
+    <div class="grid" style="background:#f8f9fa; padding:10px;">
+        <div class="input-group" style="grid-column: span 3;"><label>평가 항목명</label><input type="text" id="ev_name"></div>
+        <div class="input-group"><label>성취도</label><select id="ev_grade"><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option></select></div>
+    </div>
+    <table class="list-table"><tbody id="eval_list_ui"></tbody></table>
+
+    <div class="section-title">VIII. 행동특성 및 종합의견 <button class="btn-add" onclick="addOpinion()">+ 의견 추가</button></div>
+    <div class="grid">
+        <div class="input-group"><label>기록 계급</label><input type="text" id="op_rank"></div>
+        <div class="input-group" style="grid-column: span 3;"><label>종합 의견</label><input type="text" id="op_msg"></div>
+    </div>
+    <table class="list-table"><tbody id="op_list_ui"></tbody></table>
+
+    <div class="section-title">기타 기록 (수상/경력/훈련)</div>
+    <textarea id="i_awards" style="width:100%; height:50px; margin-bottom:10px;" placeholder="IV. 수상경력"></textarea>
+    <textarea id="i_exp" style="width:100%; height:50px; margin-bottom:10px;" placeholder="V. 경력사항"></textarea>
+    <textarea id="i_training" style="width:100%; height:50px;" placeholder="VI. 의무활동 및 훈련사항"></textarea>
+
+    <div style="margin-top:20px; display:flex; gap:10px;">
+        <button class="btn-add" style="flex:1; background:var(--blue); padding:15px;" onclick="saveData()">💾 데이터베이스 저장</button>
+        <button class="btn-add" style="flex:1; background:#333; padding:15px;" onclick="printForm()">🖨️ PDF 양식 출력</button>
+    </div>
+</div>
+
+<div id="print-area">
+    <div class="title">학교생활세부사항기록부</div>
+    <table>
+        <tr>
+            <th style="width:15%">고유번호</th><td style="width:25%"><span id="p_uid"></span></td>
+            <td rowspan="4" style="border:none; width:5mm;"></td>
+            <td rowspan="4" style="width:35mm;"><div class="photo-box" id="p_img">사진</div></td>
+        </tr>
+        <tr><th>계급</th><td><span id="p_rank"></span></td></tr>
+        <tr><th>부서</th><td><span id="p_dept"></span></td></tr>
+        <tr><th>담당 교육관</th><td><span id="p_mgr"></span></td></tr>
+    </table>
+
+    <div style="font-weight:bold; margin:10px 0;">1. 인적사항</div>
+    <table>
+        <tr>
+            <th style="width:15%">대원정보</th>
+            <td class="left">성명: <span id="p_name" style="font-weight:bold;"></span> (닉네임: <span id="p_nick"></span>)<br>등록정보: 000000-*******</td>
+        </tr>
+        <tr><th>인사기록(II)</th><td class="left auto-height" id="p_hr"></td></tr>
+    </table>
+
+    <div style="font-weight:bold; margin:10px 0;">2. 출결상황(III)</div>
+    <table>
+        <tr><th>계급</th><th>출근</th><th>결근</th><th>지각</th><th>조퇴</th><th>특기사항</th></tr>
+        <tr><td><span id="p_rank2"></span></td><td id="p_att_t"></td><td id="p_att_a"></td><td id="p_att_l"></td><td id="p_att_e"></td><td class="left" id="p_att_msg"></td></tr>
+    </table>
+
+    <div style="font-weight:bold; margin:10px 0;">3. 수상 및 5. 경력</div>
+    <table>
+        <tr><th style="width:15%">수상(IV)</th><td class="left auto-height" id="p_awards"></td></tr>
+        <tr><th>경력(V)</th><td class="left auto-height" id="p_exp"></td></tr>
+    </table>
+
+    <div style="font-weight:bold; margin:10px 0;">6. 인사평가 및 훈련사항</div>
+    <table>
+        <tr><th style="width:20%">평가항목(VII)</th><th style="width:10%">성취도</th><th>훈련 및 의무활동(VI)</th></tr>
+        <tr><td id="p_eval" class="left"></td><td id="p_grade"></td><td class="left auto-height" id="p_training"></td></tr>
+    </table>
+
+    <div style="font-weight:bold; margin:10px 0;">8. 행동특성 및 종합의견</div>
+    <table id="p_opinion_table">
+        <tr><th style="width:15%">계급</th><th>내용</th></tr>
+        </table>
+</div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('final_v5')) || [];
+    let curImg = "", curHR = [], curEval = [], curOp = [];
+
+    function loadImage(input) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = e => curImg = e.target.result;
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    function addHR() {
+        const d = document.getElementById('i_hr_date').value;
+        const m = document.getElementById('i_hr_msg').value;
+        if(d && m) { curHR.push({d, m}); renderLists(); }
+    }
+
+    function addEval() {
+        const n = document.getElementById('ev_name').value;
+        const g = document.getElementById('ev_grade').value;
+        if(n) { curEval.push({n, g}); renderLists(); }
+    }
+
+    function addOpinion() {
+        const r = document.getElementById('op_rank').value;
+        const m = document.getElementById('op_msg').value;
+        if(r && m) { curOp.push({r, m}); renderLists(); }
+    }
+
+    function renderLists() {
+        document.getElementById('hr_list_ui').innerHTML = curHR.map((x,i)=>`<tr><td>${x.d}</td><td>${x.m}</td><td><button onclick="curHR.splice(${i},1);renderLists()">삭제</button></td></tr>`).join('');
+        document.getElementById('eval_list_ui').innerHTML = curEval.map((x,i)=>`<tr><td>${x.n}</td><td>${x.g}</td><td><button onclick="curEval.splice(${i},1);renderLists()">삭제</button></td></tr>`).join('');
+        document.getElementById('op_list_ui').innerHTML = curOp.map((x,i)=>`<tr><td>${x.r}</td><td>${x.m}</td><td><button onclick="curOp.splice(${i},1);renderLists()">삭제</button></td></tr>`).join('');
+    }
+
+    function saveData() {
+        const name = document.getElementById('i_name').value;
+        if(!name) return alert("이름을 입력하세요.");
+        const uid = document.getElementById('i_uid').value || 'ID-' + Date.now().toString().slice(-6);
+        const data = {
+            uid, name, nick: document.getElementById('i_nick').value, rank: document.getElementById('i_rank').value,
+            dept: document.getElementById('i_dept').value, mgr: document.getElementById('i_mgr').value,
+            hr: curHR, ev: curEval, op: curOp, img: curImg,
+            att: { t:document.getElementById('i_att_t').value, a:document.getElementById('i_att_a').value, l:document.getElementById('i_att_l').value, e:document.getElementById('i_att_e').value, m:document.getElementById('i_att_msg').value },
+            aw: document.getElementById('i_awards').value, ex: document.getElementById('i_exp').value, tr: document.getElementById('i_training').value
+        };
+        const idx = db.findIndex(x => x.uid === uid);
+        if(idx > -1) db[idx] = data; else db.push(data);
+        localStorage.setItem('final_v5', JSON.stringify(db));
+        alert("저장 완료!"); renderMainList();
+    }
+
+    function renderMainList() {
+        document.getElementById('memberList').innerHTML = db.map(m => `<div class="member-card" onclick="loadData('${m.uid}')"><strong>${m.name}</strong> (${m.rank})</div>`).join('');
+    }
+
+    function loadData(uid) {
+        const m = db.find(x => x.uid === uid);
+        document.getElementById('i_uid').value = m.uid;
+        document.getElementById('i_name').value = m.name;
+        document.getElementById('i_nick').value = m.nick;
+        document.getElementById('i_rank').value = m.rank;
+        document.getElementById('i_dept').value = m.dept;
+        document.getElementById('i_mgr').value = m.mgr;
+        curHR = m.hr; curEval = m.ev; curOp = m.op; curImg = m.img;
+        document.getElementById('i_att_t').value = m.att.t;
+        document.getElementById('i_att_a').value = m.att.a;
+        document.getElementById('i_att_l').value = m.att.l;
+        document.getElementById('i_att_e').value = m.att.e;
+        document.getElementById('i_att_msg').value = m.att.m;
+        document.getElementById('i_awards').value = m.aw;
+        document.getElementById('i_exp').value = m.ex;
+        document.getElementById('i_training').value = m.tr;
+        renderLists();
+    }
+
+    function resetForm() { location.reload(); }
+
+    function printForm() {
+        document.getElementById('p_uid').innerText = document.getElementById('i_uid').value;
+        document.getElementById('p_rank').innerText = document.getElementById('i_rank').value;
+        document.getElementById('p_rank2').innerText = document.getElementById('i_rank').value;
+        document.getElementById('p_dept').innerText = document.getElementById('i_dept').value;
+        document.getElementById('p_mgr').innerText = document.getElementById('i_mgr').value;
+        document.getElementById('p_name').innerText = document.getElementById('i_name').value;
+        document.getElementById('p_nick').innerText = document.getElementById('i_nick').value;
+        document.getElementById('p_hr').innerHTML = curHR.map(x => `${x.d} ${x.m}`).join('<br>');
+        document.getElementById('p_att_t').innerText = document.getElementById('i_att_t').value;
+        document.getElementById('p_att_a').innerText = document.getElementById('i_att_a').value;
+        document.getElementById('p_att_l').innerText = document.getElementById('i_att_l').value;
+        document.getElementById('p_att_e').innerText = document.getElementById('i_att_e').value;
+        document.getElementById('p_att_msg').innerText = document.getElementById('i_att_msg').value;
+        document.getElementById('p_awards').innerText = document.getElementById('i_awards').value;
+        document.getElementById('p_exp').innerText = document.getElementById('i_exp').value;
+        document.getElementById('p_training').innerText = document.getElementById('i_training').value;
+        document.getElementById('p_eval').innerHTML = curEval.map(x => x.n).join('<br>');
+        document.getElementById('p_grade').innerHTML = curEval.map(x => x.g).join('<br>');
+        document.getElementById('p_img').innerHTML = curImg ? `<img src="${curImg}">` : "사진";
+        
+        const opTable = document.getElementById('p_opinion_table');
+        opTable.innerHTML = `<tr><th style="width:15%">계급</th><th>내용</th></tr>` + 
+            curOp.map(x => `<tr><td>${x.r}</td><td class="left auto-height">${x.m}</td></tr>`).join('');
+        
+        window.print();
+    }
+    renderMainList();
+</script>
+</body>
+</html>
